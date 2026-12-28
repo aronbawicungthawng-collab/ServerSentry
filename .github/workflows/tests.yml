@@ -21,4 +21,4 @@ jobs:
           python-version: "3.12"
 
         - name: Run automated tests
-        run: python -m unittest discover -v
+          run: python -m unittest discover -v
