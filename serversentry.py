@@ -1,3 +1,4 @@
+
 #!/usr/bin/env python3
 """
 ServerSentry
@@ -10,193 +11,208 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "0.1.0"
+VERSION = "1.1.0"
 
 RULES = [
-{
-"id": "SS001",
-"severity": "HIGH",
-"title": "Possible client-controlled currency change",
-"pattern": r"(?:leaderstats|Coins|Cash|Money)\s*\.\s*Value\s*=\s*[^=\n]+",
-"description": "Review currency changes and ensure the server controls all transactions.",
-"recommendation": "Validate purchases and rewards on the server. Never trust client-provided amounts."
-},
-{
-"id": "SS002",
-"severity": "HIGH",
-"title": "Remote event without visible validation",
-"pattern": r"OnServerEvent\s*:\s*Connect\s*\(",
-"description": "A RemoteEvent handler was found. This is not automatically unsafe, but requires review.",
-"recommendation": "Validate argument types, permissions, ownership, distance, and request frequency."
-},
-{
-"id": "SS003",
-"severity": "MEDIUM",
-"title": "Dynamic code execution",
-"pattern": r"\bloadstring\s*\(",
-"description": "Dynamic code execution can introduce security risks.",
-"recommendation": "Avoid executing dynamically supplied source code."
-},
-{
-"id": "SS004",
-"severity": "MEDIUM",
-"title": "Potentially unsafe asset loading",
-"pattern": r"\b(?:require|LoadAsset)\s*\(\s*\d+",
-"description": "An asset or module is loaded using a numeric identifier.",
-"recommendation": "Review the asset source and ensure it is trusted."
-},
-{
-"id": "SS005",
-"severity": "LOW",
-"title": "Debug output left in code",
-"pattern": r"\bprint\s*\(",
-"description": "Debug output may clutter production logs.",
-"recommendation": "Remove unnecessary debug statements before release."
-},
+    {
+        "id": "SS001",
+        "severity": "HIGH",
+        "title": "Possible client-controlled currency change",
+        "pattern": r"(?i)(leaderstats|Coins|Cash|Money)\s*\.\s*Value\s*=",
+        "description": "A currency value assignment was detected.",
+        "recommendation": "Ensure currency changes are validated and performed by the server."
+    },
+    {
+        "id": "SS002",
+        "severity": "HIGH",
+        "title": "RemoteEvent handler requires review",
+        "pattern": r"OnServerEvent\s*:\s*Connect\s*\(",
+        "description": "A RemoteEvent server handler was detected. This is not automatically unsafe.",
+        "recommendation": "Validate argument types, permissions, ownership, distance, and request frequency."
+    },
+    {
+        "id": "SS003",
+        "severity": "MEDIUM",
+        "title": "Dynamic code execution",
+        "pattern": r"\bloadstring\s*\(",
+        "description": "Dynamic code execution can introduce security risks.",
+        "recommendation": "Avoid executing dynamically supplied code."
+    },
+    {
+        "id": "SS004",
+        "severity": "MEDIUM",
+        "title": "Potential hardcoded secret",
+        "pattern": r"(?i)(api[_-]?key|secret|token|password)\s*=\s*['\"][^'\"]{8,}['\"]",
+        "description": "A possible hardcoded credential was detected.",
+        "recommendation": "Remove credentials from source code and use a secure secret-management system."
+    },
+    {
+        "id": "SS005",
+        "severity": "MEDIUM",
+        "title": "Client-side remote invocation",
+        "pattern": r":FireServer\s*\(",
+        "description": "A client-to-server remote invocation was detected.",
+        "recommendation": "Never trust client-provided values. Validate every request on the server."
+    },
+    {
+        "id": "SS006",
+        "severity": "LOW",
+        "title": "Potential infinite loop",
+        "pattern": r"\bwhile\s+true\s+do\b",
+        "description": "An infinite loop was detected.",
+        "recommendation": "Ensure the loop yields appropriately and has a safe termination condition."
+    }
 ]
-
-SEVERITY_ORDER = {
-"HIGH": 1,
-"MEDIUM": 2,
-"LOW": 3
-}
 
 
 def analyze_file(file_path):
-findings = []
+    """Analyze a single Luau or Lua file."""
 
-try:
-source = file_path.read_text(encoding="utf-8")
-except (OSError, UnicodeError) as error:
-print(f"[ERROR] Could not read {file_path}: {error}")
-return findings
+    path = Path(file_path)
+    findings = []
 
-for rule in RULES:
-for match in re.finditer(rule["pattern"], source):
-line = source.count("\n", 0, match.start()) + 1
+    if not path.is_file():
+        raise FileNotFoundError(f"File not found: {path}")
 
-findings.append({
-"rule": rule["id"],
-"severity": rule["severity"],
-"title": rule["title"],
-"file": str(file_path),
-"line": line,
-"description": rule["description"],
-"recommendation": rule["recommendation"]
-})
+    if path.suffix.lower() not in (".lua", ".luau"):
+        return findings
 
-return findings
+    try:
+        content = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as error:
+        raise OSError(f"Could not read {path}: {error}") from error
 
+    for line_number, line in enumerate(content.splitlines(), start=1):
+        stripped = line.strip()
 
-def scan_directory(root):
-findings = []
-files_scanned = 0
+        if not stripped or stripped.startswith("--"):
+            continue
 
-for file_path in root.rglob("*"):
-if not file_path.is_file():
-continue
+        for rule in RULES:
+            if re.search(rule["pattern"], line):
+                findings.append({
+                    "rule": rule["id"],
+                    "severity": rule["severity"],
+                    "title": rule["title"],
+                    "file": str(path),
+                    "line": line_number,
+                    "description": rule["description"],
+                    "recommendation": rule["recommendation"]
+                })
 
-if file_path.suffix.lower() not in (".lua", ".luau"):
-continue
-
-if any(part.startswith(".") for part in file_path.parts):
-continue
-
-files_scanned += 1
-findings.extend(analyze_file(file_path))
-
-findings.sort(
-key=lambda item: SEVERITY_ORDER[item["severity"]]
-)
-
-return files_scanned, findings
+    return findings
 
 
-def print_report(files_scanned, findings):
-print("\n" + "=" * 55)
-print(" SERVERSENTRY SECURITY REPORT")
-print("=" * 55)
-print(f"Version: {VERSION}")
-print(f"Files scanned: {files_scanned}")
-print(f"Findings: {len(findings)}")
+def scan_directory(directory):
+    """Recursively scan a directory for Lua and Luau files."""
 
-for severity in ("HIGH", "MEDIUM", "LOW"):
-count = sum(
-1 for item in findings
-if item["severity"] == severity
-)
-print(f"{severity}: {count}")
+    root = Path(directory)
 
-print("-" * 55)
+    if not root.exists():
+        raise FileNotFoundError(f"Directory not found: {root}")
 
-for finding in findings:
-print(
-f"\n[{finding['severity']}] "
-f"{finding['rule']} - {finding['title']}"
-)
-print(f"File: {finding['file']}")
-print(f"Line: {finding['line']}")
-print(f"Details: {finding['description']}")
-print(f"Fix: {finding['recommendation']}")
+    if not root.is_dir():
+        raise NotADirectoryError(f"Not a directory: {root}")
 
-if not findings:
-print("\nNo matching patterns detected.")
+    findings = []
+    scanned_files = 0
 
-print("\nNote: Findings are suggestions for manual review.")
-print("A clean scan does not guarantee that a game is secure.")
-print("=" * 55)
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+
+        if path.suffix.lower() not in (".lua", ".luau"):
+            continue
+
+        scanned_files += 1
+
+        try:
+            findings.extend(analyze_file(path))
+        except OSError as error:
+            print(f"Warning: {error}", file=sys.stderr)
+
+    return scanned_files, findings
+
+
+def print_results(scanned_files, findings):
+    """Display scan results in the terminal."""
+
+    print("\n" + "=" * 55)
+    print("                 SERVERSENTRY")
+    print("          Roblox Luau Security Scanner")
+    print("=" * 55)
+
+    print(f"\nFiles scanned: {scanned_files}")
+    print(f"Findings: {len(findings)}")
+
+    if not findings:
+        print("\nNo findings detected.")
+    else:
+        print("\nSCAN RESULTS")
+        print("-" * 55)
+
+        for finding in findings:
+            print(f"\n[{finding['severity']}] {finding['rule']}")
+            print(f"Title: {finding['title']}")
+            print(f"Location: {finding['file']}:{finding['line']}")
+            print(f"Description: {finding['description']}")
+            print(f"Recommendation: {finding['recommendation']}")
+
+    print("\n" + "=" * 55)
 
 
 def main():
-parser = argparse.ArgumentParser(
-description="Scan Roblox Luau projects for potential issues."
-)
+    """Command-line entry point."""
 
-parser.add_argument(
-"path",
-nargs="?",
-default=".",
-help="Project directory to scan."
-)
+    parser = argparse.ArgumentParser(
+        description="ServerSentry Roblox Luau security analyzer."
+    )
 
-parser.add_argument(
-"--json",
-dest="json_file",
-help="Save findings to a JSON file."
-)
+    parser.add_argument(
+        "path",
+        help="Lua/Luau file or directory to scan."
+    )
 
-args = parser.parse_args()
-root = Path(args.path)
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Output findings as JSON."
+    )
 
-if not root.exists() or not root.is_dir():
-print(f"[ERROR] Invalid directory: {root}")
-return 2
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"ServerSentry {VERSION}"
+    )
 
-print(f"ServerSentry v{VERSION}")
-print(f"Scanning: {root.resolve()}")
+    args = parser.parse_args()
+    target = Path(args.path)
 
-files_scanned, findings = scan_directory(root)
+    try:
+        if target.is_file():
+            findings = analyze_file(target)
+            scanned_files = 1
+        elif target.is_dir():
+            scanned_files, findings = scan_directory(target)
+        else:
+            raise FileNotFoundError(f"Path not found: {target}")
 
-print_report(files_scanned, findings)
+        if args.json:
+            print(json.dumps({
+                "version": VERSION,
+                "files_scanned": scanned_files,
+                "total_findings": len(findings),
+                "findings": findings
+            }, indent=2))
+        else:
+            print_results(scanned_files, findings)
 
-if args.json_file:
-output = {
-"version": VERSION,
-"files_scanned": files_scanned,
-"findings": findings
-}
+        return 1 if findings else 0
 
-Path(args.json_file).write_text(
-json.dumps(output, indent=2),
-encoding="utf-8"
-)
-
-print(f"\nJSON report saved to {args.json_file}")
-
-return 1 if any(
-item["severity"] == "HIGH" for item in findings
-) else 0
+    except (OSError, ValueError) as error:
+        print(f"ServerSentry error: {error}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
-sys.exit(main())
+    sys.exit(main())
