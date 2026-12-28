@@ -1,55 +1,49 @@
 # ServerSentry
 
-**Open-source security and code-quality analysis for Roblox developers.**
+Open-source security and code-quality analyzer for Roblox Luau developers.
 
-ServerSentry is a developer tool designed to help Roblox developers identify common security weaknesses, unsafe remote communication patterns, and potential code-quality problems in Luau projects.
+[![Python](https://img.shields.io/badge/Python-3.12-blue)](https://python.org)
+[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+[![CI](https://github.com/aronbawicungthawng-collab/ServerSentry/actions/workflows/tests.yml/badge.svg)](https://github.com/aronbawicungthawng-collab/ServerSentry/actions)
 
-## Why ServerSentry?
+## Overview
 
-Roblox developers need accessible tools to understand and prevent common multiplayer security mistakes. ServerSentry aims to make security analysis easier for independent developers and development teams.
+ServerSentry is a lightweight static analyzer designed to help Roblox developers identify potentially unsafe code patterns.
+
+It scans Luau source files without executing or modifying them.
 
 ## Features
 
-- Detect potentially unsafe RemoteEvent usage.
-- Identify suspicious client-to-server communication patterns.
-- Flag potentially dangerous server-side code.
-- Detect common code-quality issues.
-- Generate readable security reports.
-- Provide explanations and recommendations.
-- Support automated project analysis.
+- Recursive Luau project scanning.
+- Eight security detection rules.
+- Severity classifications.
+- Line-specific findings.
+- JSON report generation.
+- Command-line interface.
+- Automated Python tests.
+- GitHub Actions integration.
 
-## Project status
+## Security Rules
 
-Early development. Features are being implemented and tested.
+| Rule | Description | Severity |
+|---|---|---|
+| SS001 | Currency manipulation patterns | HIGH |
+| SS002 | RemoteEvent handlers | MEDIUM |
+| SS003 | Dynamic code execution | HIGH |
+| SS004 | HTTP requests | MEDIUM |
+| SS005 | DataStore operations | MEDIUM |
+| SS006 | Client-side permission patterns | HIGH |
+| SS007 | Player movement input | MEDIUM |
+| SS008 | Potential exposed credentials | CRITICAL |
 
-## Planned roadmap
+## Requirements
 
-- [x] Initial project setup
-- [ ] Luau source scanner
-- [ ] RemoteEvent security checks
-- [ ] RemoteFunction security checks
-- [ ] Automated testing
-- [ ] JSON report generation
-- [ ] GitHub Actions integration
-- [ ] Documentation and community contributions
+- Python 3.12 or newer.
+- No external dependencies.
 
-## Getting started
+## Usage
 
-Clone the repository:
+Scan a project:
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/ServerSentry.git
-cd ServerSentry
-```
-
-The project is currently under development.
-
-## Contributing
-
-Contributions, bug reports, suggestions, and improvements are welcome.
-
-Please open an issue before submitting major changes.
-
-## License
-
-MIT License.
+python serversentry.py scan ./my-roblox-project
