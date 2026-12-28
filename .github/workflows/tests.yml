@@ -1,4 +1,3 @@
-
 name: ServerSentry CI
 
 on:
@@ -9,9 +8,13 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   tests:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -20,6 +23,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Check Python syntax
+        run: python -m py_compile serversentry.py test_serversentry.py
 
       - name: Run automated tests
         run: python -m unittest discover -v
